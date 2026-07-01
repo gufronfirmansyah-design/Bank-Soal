@@ -68,13 +68,30 @@
     <p class="text-white font-medium text-sm drop-shadow-md">Menghubungkan ke Server...</p>
   </div>
 
+  <!-- CUSTOM CONFIRMATION MODAL (Menggantikan confirm() bawaan browser) -->
+  <div id="custom-confirm-modal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm hidden justify-center items-center p-4">
+    <div class="bg-white rounded-2xl w-full max-w-sm shadow-2xl p-6 transform transition-all flex flex-col gap-4 text-center">
+      <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-amber-100 text-amber-600">
+        <i data-lucide="alert-triangle" class="h-6 w-6"></i>
+      </div>
+      <div class="space-y-2">
+        <h3 id="confirm-title" class="text-base font-bold text-slate-800">Konfirmasi</h3>
+        <p id="confirm-message" class="text-xs text-slate-500 leading-relaxed">Apakah Anda yakin ingin melanjutkan tindakan ini?</p>
+      </div>
+      <div class="flex gap-2 justify-center mt-2">
+        <button id="confirm-cancel-btn" class="px-4 py-2 border rounded-xl text-xs font-semibold hover:bg-slate-100 text-slate-700 w-1/2">Batal</button>
+        <button id="confirm-ok-btn" class="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-semibold shadow w-1/2">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Main Wrapper -->
   <main id="app-root" class="flex-grow flex flex-col min-h-screen">
     <!-- View login, guru dashboard, dan siswa dashboard akan dirender di sini via JS -->
   </main>
 
   <script>
-    // URL API Google Apps Script (Ubah URL ini dengan URL Web App Anda pasca Deploy)
+    // URL API Google Apps Script dari deploy Anda
     const API_URL = "https://script.google.com/macros/s/AKfycbwSNKeYkBHH4pSf4shVk9LndX7MrtxM_E27ty39eLAQsP6TtrxTKfZLllnAFNDZ7zzU/exec"; 
 
     // Aplikasi State Management
@@ -177,6 +194,44 @@
         toast.classList.add('opacity-0', 'translate-y-[-10px]');
         setTimeout(() => toast.remove(), 300);
       }, 4000);
+    }
+
+    // Fungsi modal konfirmasi kustom (pengganti confirm() bawaan)
+    function showCustomConfirm(title, message) {
+      return new Promise((resolve) => {
+        const modal = document.getElementById('custom-confirm-modal');
+        const titleEl = document.getElementById('confirm-title');
+        const msgEl = document.getElementById('confirm-message');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        
+        titleEl.textContent = title;
+        msgEl.textContent = message;
+        
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+        lucide.createIcons();
+        
+        const handleOk = () => {
+          cleanup();
+          resolve(true);
+        };
+        
+        const handleCancel = () => {
+          cleanup();
+          resolve(false);
+        };
+        
+        const cleanup = () => {
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+          okBtn.removeEventListener('click', handleOk);
+          cancelBtn.removeEventListener('click', handleCancel);
+        };
+        
+        okBtn.addEventListener('click', handleOk);
+        cancelBtn.addEventListener('click', handleCancel);
+      });
     }
 
     // Fungsi fetch aman dengan auto-retry & loading indicator
@@ -368,13 +423,15 @@
     }
 
     async function deleteSoal(id) {
-      if (!confirm("Apakah Anda yakin ingin menghapus soal ini?")) return;
+      const setuju = await showCustomConfirm("Hapus Soal", "Apakah Anda yakin ingin menghapus soal ini dari database?");
+      if (!setuju) return;
+      
       const response = await apiFetch('?action=deleteQuestion', {
         method: 'POST',
         body: JSON.stringify({ id })
       });
       if (response && response.success) {
-        showToast("Soal berhasil didelete.");
+        showToast("Soal berhasil dihapus.");
         fetchGuruData();
       } else {
         showToast("Gagal menghapus soal.", "error");
@@ -533,7 +590,8 @@
 
     // Mulai Ujian Dinamis
     async function startQuiz(kuisId) {
-      if (!confirm("Apakah Anda siap memulai kuis ini? Timer akan otomatis berjalan.")) return;
+      const setuju = await showCustomConfirm("Mulai Kuis", "Apakah Anda siap memulai kuis ini? Timer akan otomatis berjalan.");
+      if (!setuju) return;
       
       const response = await apiFetch(`?action=startQuiz&kuisId=${kuisId}&siswaId=${AppState.user.id}`);
       
@@ -655,14 +713,15 @@
       }
     }
 
-    function confirmSubmitQuiz() {
+    async function confirmSubmitQuiz() {
       const unanswered = AppState.activeExam.questions.length - Object.keys(AppState.activeExam.answers).length;
       let msg = "Apakah Anda yakin ingin menyelesaikan kuis ini?";
       if (unanswered > 0) {
         msg = `Ada ${unanswered} soal belum dijawab. Yakin ingin mengakhiri sekarang?`;
       }
       
-      if (confirm(msg)) {
+      const setuju = await showCustomConfirm("Selesaikan Ujian", msg);
+      if (setuju) {
         autoSubmitQuiz();
       }
     }
@@ -1579,7 +1638,7 @@
             <div class="inline-flex items-center gap-8 bg-slate-50 px-8 py-4 rounded-2xl border mt-3 shadow-inner">
               <div class="text-center">
                 <div class="text-3xl font-extrabold text-brand-600">${data.skor}</div>
-                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Skor Diperoleh</div>
+                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider font-semibold">Skor Diperoleh</div>
               </div>
               <div class="w-px h-10 bg-slate-200"></div>
               <div class="text-center">
